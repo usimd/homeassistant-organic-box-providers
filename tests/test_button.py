@@ -66,7 +66,9 @@ async def test_button_pause_delivery(
     entries = er.async_entries_for_config_entry(
         entity_registry, mock_config_entry.entry_id
     )
-    button_entries = [e for e in entries if e.domain == "button" and "pause" in e.unique_id]
+    button_entries = [
+        e for e in entries if e.domain == "button" and "pause" in e.unique_id
+    ]
 
     assert len(button_entries) == 1
     entity_id = button_entries[0].entity_id
