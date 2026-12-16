@@ -1,6 +1,6 @@
 """Tests for OekoBox provider implementation."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -476,3 +476,24 @@ async def test_oekobox_provider_get_next_delivery_with_xunit_override(
     assert delivery_info.items[0].unit == "bag"
     assert delivery_info.items[0].quantity == 3.5
     assert delivery_info.items[0].product_id == "456"
+
+
+@pytest.mark.unit
+async def test_oekobox_provider_authenticate_clears_session_cookies(
+    hass: HomeAssistant,
+    mock_oekobox_client,
+    mock_oekobox_online,
+):
+    """Test re-authentication drops the old session cookie to avoid stale server data."""
+    session = MagicMock(closed=False)
+    with patch(
+        "custom_components.organic_box.oekobox.async_create_clientsession",
+        return_value=session,
+    ) as create_session:
+        provider = OekoBoxProvider(hass, "test@example.com", "password", "shop123")
+        await provider.authenticate()
+        await provider.authenticate()
+
+    create_session.assert_called_once_with(hass)
+    assert session.cookie_jar.clear.call_count == 2
+    assert mock_oekobox_online.call_args.kwargs["session"] is session

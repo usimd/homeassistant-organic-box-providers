@@ -6,8 +6,9 @@ from datetime import datetime as dt
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
+from aiohttp import ClientSession
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.util import dt as dt_util
 from pyoekoboxonline import OekoboxClient as OekoBoxOnline
 from pyoekoboxonline.exceptions import OekoboxAPIError, OekoboxAuthenticationError
@@ -45,6 +46,7 @@ class OekoBoxProvider(OrganicBoxProvider):
         """
         super().__init__(hass, username, password)
         self._client: OekoBoxOnline | None = None
+        self._session: ClientSession | None = None
         self._shop_id = shop_id
         self._config_entry = config_entry
         self._auto_cancel_on_pause_conflict = False
@@ -241,15 +243,18 @@ class OekoBoxProvider(OrganicBoxProvider):
                 self._authenticated = False
                 return False
 
-            # Get the aiohttp client session from Home Assistant
-            session = async_get_clientsession(self._hass)
+            # Dedicated session with a cleared cookie jar: a reused OOSESSION cookie
+            # makes the server return its cached (stale) dates7 response.
+            if self._session is None or self._session.closed:
+                self._session = async_create_clientsession(self._hass)
+            self._session.cookie_jar.clear()
 
             # Initialize client with shop_id, username, password, and session
             self._client = OekoBoxOnline(
                 shop_id=self._shop_id,
                 username=self._username,
                 password=self._password,
-                session=session,
+                session=self._session,
             )
 
             # Perform login (guest=False for user authentication)
@@ -405,6 +410,9 @@ class OekoBoxProvider(OrganicBoxProvider):
         if self._client:
             await self._client.close()
             self._client = None
+        if self._session:
+            await self._session.close()
+            self._session = None
         self._authenticated = False
 
     async def pause_next_delivery(self) -> bool:
